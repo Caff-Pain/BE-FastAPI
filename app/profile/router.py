@@ -1,8 +1,15 @@
+import logging
 from fastapi import APIRouter, HTTPException
+from app.auth import kakao
+from app.auth import service as auth_service
 from app.auth.deps import UserId
 from app.core.db import DbSession
 from app.profile import service
 from app.profile.schemas import Profile
+
+
+# 로거 생성
+log = logging.getLogger("uvicorn.error")
 
 
 # Me 라우터
@@ -31,7 +38,11 @@ def save_profile(body: Profile, user_id: UserId, db: DbSession) -> Profile:
     return body
 
 
-# 프로필 삭제 엔드포인트
-@router.delete("/profile", status_code=204)
-def delete_profile(user_id: UserId, db: DbSession) -> None:
-    service.delete_profile(db, user_id)
+# 회원 탈퇴 엔드포인트
+@router.delete("", status_code=204)
+def withdraw(user_id: UserId, db: DbSession) -> None:
+    try:
+        auth_service.withdraw(db, user_id)
+    except kakao.KakaoError as e:
+        log.warning("카카오 연결 끊기 실패: %s", e)
+        raise HTTPException(502, "탈퇴하지 못했어요. 잠시 뒤 다시 시도해 주세요")

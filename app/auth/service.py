@@ -4,6 +4,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from app.auth.models import LoginCode, User
 from app.auth.tokens import create_access_token, hash_code
+from app.auth import kakao
 
 
 # 회원을 찾고, 없으면 새로 만들기
@@ -49,3 +50,11 @@ def exchange_code(db: Session, code: str) -> str | None:
     )
     db.commit()
     return create_access_token(user_id) if user_id is not None else None
+
+
+# 회원 탈퇴. 프로필과 로그인 코드는 DB가 함께 지운다
+def withdraw(db: Session, user_id: int) -> None:
+    user = db.get_one(User, user_id)
+    kakao.unlink(user.kakao_id)
+    db.delete(user)
+    db.commit()
