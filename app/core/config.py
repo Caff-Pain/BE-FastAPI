@@ -5,6 +5,9 @@ from sqlalchemy import URL
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # 프론트 주소
+    frontend_url: str = "http://localhost:5173"
+
     # DB
     postgres_password: str
     postgres_user: str = "caffpain"
