@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     kakao_admin_key: str
     kakao_redirect_uri: str = "http://localhost:8000/auth/kakao/callback"
 
+    # GenRank
+    genrank_api_key: str
+
     # 비밀 키
     jwt_secret: str
     health_key: str
