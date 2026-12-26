@@ -1,16 +1,12 @@
 import logging
 import secrets
-from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from fastapi import APIRouter, Cookie, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel
-from sqlalchemy import delete, select
-from app import kakao
-from app.config import settings
-from app.db import DbSession
-from app.models import LoginCode, User
-from app.security import create_access_token, hash_code
+from app.auth import kakao, service
+from app.auth.schemas import CodeIn, TokenOut
+from app.core.config import settings
+from app.core.db import DbSession
 
 
 # Auth 라우터
@@ -22,15 +18,6 @@ router = APIRouter(
 log = logging.getLogger("uvicorn.error")
 COOKIE = "kakao_state"
 COOKIE_PATH = "/auth/kakao"
-
-
-class CodeIn(BaseModel):
-    code: str
-
-
-class TokenOut(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
 
 
 # 카카오 로그인 화면으로 보내기
@@ -68,24 +55,7 @@ def kakao_callback(
         log.warning("카카오 로그인 실패: %s", e)
         raise HTTPException(502, "카카오 로그인에 실패했어요")
 
-    # 회원을 찾고, 없으면 새로 만들기
-    user = db.scalar(select(User).where(User.kakao_id == kakao_id))
-    if user is None:
-        user = User(kakao_id=kakao_id)
-        db.add(user)
-    user.nickname = nickname
-    db.flush()
-
-    # 만료된 코드를 지우고 새 일회용 코드 발급
-    now = datetime.now(timezone.utc)
-    db.execute(delete(LoginCode).where(LoginCode.expires_at < now))
-    login_code = secrets.token_urlsafe(32)
-    db.add(LoginCode(
-        code_hash=hash_code(login_code),
-        user_id=user.id,
-        expires_at=now + timedelta(minutes=2),
-    ))
-    db.commit()
+    login_code = service.login_with_kakao(db, kakao_id, nickname)
 
     # 앱을 만들면 앱으로 돌려보내도록 바꾸기
     res = JSONResponse({"code": login_code})
@@ -96,15 +66,7 @@ def kakao_callback(
 # 일회용 코드를 로그인 토큰으로 바꾸기
 @router.post("/exchange")
 def exchange(body: CodeIn, db: DbSession) -> TokenOut:
-    user_id = db.scalar(
-        delete(LoginCode)
-        .where(
-            LoginCode.code_hash == hash_code(body.code),
-            LoginCode.expires_at > datetime.now(timezone.utc),
-        )
-        .returning(LoginCode.user_id)
-    )
-    db.commit()
-    if user_id is None:
+    token = service.exchange_code(db, body.code)
+    if token is None:
         raise HTTPException(401, "로그인 코드가 만료됐어요. 다시 로그인해 주세요")
-    return TokenOut(access_token=create_access_token(user_id))
+    return TokenOut(access_token=token)
