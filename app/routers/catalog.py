@@ -1,7 +1,11 @@
 from fastapi import APIRouter
 
+
+# Catalog 라우터
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
+
+# 카탈로그 조회 엔드포인트
 @router.get("")
 def read_catalog():
     return {
