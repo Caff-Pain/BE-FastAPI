@@ -1,8 +1,9 @@
 import logging
 import secrets
 from typing import Annotated
-from fastapi import APIRouter, Cookie, HTTPException
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from urllib.parse import urlencode
+from fastapi import APIRouter, Cookie, HTTPException, Query
+from fastapi.responses import RedirectResponse, Response
 from app.auth import kakao, service
 from app.auth.schemas import CodeIn, TokenOut
 from app.core.config import settings
@@ -20,13 +21,23 @@ COOKIE = "kakao_state"
 COOKIE_PATH = "/auth/kakao"
 
 
-# 카카오 로그인 화면으로 보내기
+# 프론트로 돌려보내기. 서버 기록에 남지 않도록 값은 주소의 # 뒤에 붙인다
+def back_to_frontend(**values: str) -> Response:
+    url = f"{settings.frontend_url}/login/callback#{urlencode(values)}"
+    res = RedirectResponse(url, status_code=302)
+    res.delete_cookie(COOKIE, path=COOKIE_PATH)
+    return res
+
+
+# 카카오 로그인 화면으로 보내기. nonce는 프론트가 만든 일회용 값
 @router.get("/kakao/login")
-def kakao_login() -> Response:
+def kakao_login(
+    nonce: Annotated[str, Query(pattern=r"^[A-Za-z0-9-]{16,64}$")],
+) -> Response:
     state = secrets.token_urlsafe(32)
     res = RedirectResponse(kakao.login_url(state), status_code=302)
     res.set_cookie(
-        COOKIE, state, max_age=600, path=COOKIE_PATH,
+        COOKIE, f"{state}.{nonce}", max_age=600, path=COOKIE_PATH,
         httponly=True, samesite="lax",
         secure=settings.kakao_redirect_uri.startswith("https://"),
     )
@@ -42,25 +53,22 @@ def kakao_callback(
     kakao_state: Annotated[str | None, Cookie()] = None,
 ) -> Response:
     # 내가 시작한 로그인이 맞는지 확인
-    if not state or not kakao_state or not secrets.compare_digest(
-        state.encode(), kakao_state.encode()
+    saved_state, _, nonce = (kakao_state or "").partition(".")
+    if not state or not saved_state or not secrets.compare_digest(
+        state.encode(), saved_state.encode()
     ):
-        raise HTTPException(400, "로그인 요청을 확인할 수 없어요. 처음부터 다시 해 주세요")
+        return back_to_frontend(error="invalid")
     if not code:
-        raise HTTPException(400, "카카오 로그인이 취소됐어요")
+        return back_to_frontend(error="cancelled")
 
     try:
         kakao_id, nickname = kakao.fetch_user(code)
     except kakao.KakaoError as e:
         log.warning("카카오 로그인 실패: %s", e)
-        raise HTTPException(502, "카카오 로그인에 실패했어요")
+        return back_to_frontend(error="failed")
 
     login_code = service.login_with_kakao(db, kakao_id, nickname)
-
-    # 앱을 만들면 앱으로 돌려보내도록 바꾸기
-    res = JSONResponse({"code": login_code})
-    res.delete_cookie(COOKIE, path=COOKIE_PATH)
-    return res
+    return back_to_frontend(code=login_code, nonce=nonce)
 
 
 # 일회용 코드를 로그인 토큰으로 바꾸기
