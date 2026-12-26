@@ -10,10 +10,9 @@ from app.auth.tokens import create_access_token, hash_code
 def find_or_create_user(db: Session, kakao_id: int, nickname: str | None) -> User:
     user = db.scalar(select(User).where(User.kakao_id == kakao_id))
     if user is None:
-        user = User(kakao_id=kakao_id)
+        user = User(kakao_id=kakao_id, nickname=nickname)
         db.add(user)
-    user.nickname = nickname
-    db.flush()
+        db.flush()
     return user
 
 
