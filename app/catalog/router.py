@@ -1,21 +1,17 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from app.brands.genrank import GenRankError
+from app.catalog import service
+from app.catalog.schemas import Catalog
 
 
 # Catalog 라우터
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
 
-# 카탈로그 조회 엔드포인트
+# AI 추천 브랜드와 음료 조회 엔드포인트
 @router.get("")
-def read_catalog():
-    return {
-        "source": "출처: GenRank.com",
-        "week": "예시",
-        "drinks": [{
-            "id": 1, "brand": "B 브랜드", "name": "디카페인 아메리카노",
-            "size_ml": 355, "hot": True, "sugar_g": 0, "caffeine_mg": 10,
-            "allergens": [],           # 빈 목록 = 표시에 없음, null = 정보 없음
-            "checked_at": "2026-12-26",
-            "ai_mentions": 5,
-        }],
-    }
+def read_catalog() -> Catalog:
+    try:
+        return service.get_catalog()
+    except GenRankError:
+        raise HTTPException(503, "추천 자료를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요")
