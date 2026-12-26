@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     # 카카오
     kakao_rest_api_key: str
     kakao_client_secret: str
+    kakao_admin_key: str
     kakao_redirect_uri: str = "http://localhost:8000/auth/kakao/callback"
 
     # 비밀 키

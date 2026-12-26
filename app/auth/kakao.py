@@ -55,3 +55,26 @@ def fetch_user(code: str) -> tuple[int, str | None]:
     me = me_res.json()
     profile = (me.get("kakao_account") or {}).get("profile") or {}
     return me["id"], profile.get("nickname")
+
+
+# 카카오 계정과 우리 앱의 연결 끊기
+def unlink(kakao_id: int) -> None:
+    try:
+        res = httpx.post(
+            "https://kapi.kakao.com/v1/user/unlink",
+            headers={"Authorization": f"KakaoAK {settings.kakao_admin_key}"},
+            data={"target_id_type": "user_id", "target_id": kakao_id},
+            timeout=10,
+        )
+    except httpx.HTTPError as e:
+        raise KakaoError(type(e).__name__) from None
+    if res.is_success:
+        return
+
+    # -101은 이미 연결이 끊긴 회원이라 성공으로 본다
+    try:
+        code = res.json().get("code")
+    except ValueError:
+        code = None
+    if code != -101:
+        raise KakaoError(f"{res.status_code} {code}")
