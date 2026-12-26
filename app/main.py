@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers import catalog, me
+from app.routers import auth, catalog, me
 
 
 # FastAPI 객체 생성
@@ -9,5 +9,6 @@ app = FastAPI(
 
 
 # 라우터 등록
+app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(catalog.router)
