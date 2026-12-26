@@ -1,21 +1,7 @@
 import hashlib
-import json
 from datetime import datetime, timedelta, timezone
 import jwt
-from cryptography.fernet import Fernet
-from app.config import settings
-
-fernet = Fernet(settings.health_key)
-
-
-# 건강 정보 암호화
-def encrypt_health(data: dict) -> str:
-    return fernet.encrypt(json.dumps(data).encode()).decode()
-
-
-# 건강 정보 복호화
-def decrypt_health(text: str) -> dict:
-    return json.loads(fernet.decrypt(text.encode()))
+from app.core.config import settings
 
 
 # 일회용 로그인 코드를 알아볼 수 없는 값으로 변환
